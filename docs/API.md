@@ -76,7 +76,7 @@ writes require `editor`+ in the target's workspace.
 ### Services (monitors)
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/monitors` | all service checks you can see, with up/down |
+| GET | `/api/monitors` | all service checks you can see, with `status` (`up`/`down`/`pending`/`paused`; a paused check reports `up`/`message` as null) |
 | POST | `/api/workspaces/{id}/monitors` | create (editor+); probed immediately |
 | PATCH/DELETE | `/api/monitors/{id}` | edit / delete (editor+) |
 | GET | `/api/monitors/{id}` | one check in full (config, state, uptime) |
@@ -141,7 +141,7 @@ hand-written table can.
 | Method | Path | Notes |
 |---|---|---|
 | POST | `/pub/ingest` | agent metrics push (`x-agent-token`) |
-| GET | `/pub/push/{token}` | passive push-monitor heartbeat |
+| GET | `/pub/push/{token}` | passive push-monitor heartbeat (`?status=down`, `?msg=`). No push within the interval → down "no push for …"; never pushed → pending for max(2× interval, 24 h), then down "never pushed since created …" |
 | GET | `/pub/install.sh` · `/pub/agent.yaml` | agent install assets |
 | GET | `/healthz` | liveness |
 

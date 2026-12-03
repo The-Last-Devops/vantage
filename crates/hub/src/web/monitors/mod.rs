@@ -27,6 +27,17 @@ pub use detail::monitor_detail;
 pub use events::{monitor_events, monitor_heartbeats, recent_events};
 pub use list::list_monitors;
 
+/// One status word for API/MCP readers: a disabled monitor is "paused", whatever its
+/// last beat said — that beat is history, not the current state.
+pub(crate) fn status_of(enabled: bool, up: Option<bool>) -> &'static str {
+    match (enabled, up) {
+        (false, _) => "paused",
+        (true, Some(true)) => "up",
+        (true, Some(false)) => "down",
+        (true, None) => "pending",
+    }
+}
+
 /// True if the user may view the given monitor; returns its (workspace, name,
 /// kind, target, interval, enabled, config) when so.
 #[allow(clippy::type_complexity)]

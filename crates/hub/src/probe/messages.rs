@@ -7,10 +7,6 @@ pub(super) const MSG_CAP: usize = 200;
 /// Cap on the response-body excerpt appended to "unexpected status".
 const EXCERPT_CAP: usize = 150;
 
-/// Prefix of the beats the engine writes for a stale push monitor. Used to tell
-/// them apart from real pushes when looking up "the last push".
-pub(super) const PUSH_STALE_PREFIX: &str = "no push";
-
 /// `[kind host:port] plain-language cause` for a failed HTTP request, written for
 /// the person reading the alert: no URL (the monitor names it), no library jargon
 /// ("error sending request", "client error (Connect)"), concrete facts instead
@@ -304,8 +300,8 @@ pub(super) fn push_stale(
         last.format("%H:%M UTC").to_string()
     };
     let s = match last_msg.map(str::trim).filter(|m| !m.is_empty()) {
-        Some(m) => format!("{PUSH_STALE_PREFIX} for {age} (last {when}: {m})"),
-        None => format!("{PUSH_STALE_PREFIX} for {age} (last {when})"),
+        Some(m) => format!("no push for {age} (last {when}: {m})"),
+        None => format!("no push for {age} (last {when})"),
     };
     if s.chars().count() > MSG_CAP {
         let mut t: String = s.chars().take(MSG_CAP - 2).collect();
@@ -314,6 +310,23 @@ pub(super) fn push_stale(
     } else {
         s
     }
+}
+
+/// `base + extra` when that fits the message cap, else `base` unchanged.
+pub(super) fn append_if_fits(base: String, extra: &str) -> String {
+    if base.chars().count() + extra.chars().count() <= MSG_CAP {
+        base + extra
+    } else {
+        base
+    }
+}
+
+/// "never pushed since created 03/12 09:50 UTC".
+pub(super) fn never_pushed(created: chrono::DateTime<chrono::Utc>) -> String {
+    format!(
+        "never pushed since created {}",
+        created.format("%d/%m %H:%M UTC")
+    )
 }
 
 #[cfg(test)]

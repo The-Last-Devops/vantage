@@ -385,6 +385,13 @@ pub async fn push(
     .bind(&msg)
     .execute(&state.data)
     .await;
+    // The scheduler judges staleness from these (every tick, no heartbeat query).
+    let _ =
+        sqlx::query("UPDATE monitors SET last_push_at = now(), last_push_msg = $2 WHERE id = $1")
+            .bind(id)
+            .bind(&msg)
+            .execute(&state.config)
+            .await;
     (
         StatusCode::OK,
         Json(serde_json::json!({ "ok": true, "monitor": name, "up": up, "msg": msg })),

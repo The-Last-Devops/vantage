@@ -359,6 +359,21 @@ async fn evaluate_scope(
 }
 
 async fn evaluate_monitor(state: &AppState, monitor_id: Uuid) -> anyhow::Result<Option<Eval>> {
+    // A disabled (paused) monitor is never failing: its last beat is history. An alert
+    // still firing on it resolves instead of staying red forever.
+    let enabled: Option<(bool, String)> =
+        sqlx::query_as("SELECT enabled, name FROM monitors WHERE id = $1")
+            .bind(monitor_id)
+            .fetch_optional(&state.config)
+            .await?;
+    if let Some((false, name)) = enabled {
+        return Ok(Some(Eval {
+            brief: String::new(),
+            affected: Vec::new(),
+            firing: false,
+            message: format!("monitor '{name}' is paused"),
+        }));
+    }
     let latest: Option<(bool, Option<String>)> = sqlx::query_as(
         "SELECT up, message FROM heartbeats WHERE monitor_id = $1 ORDER BY time DESC LIMIT 1",
     )

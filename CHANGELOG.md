@@ -7,6 +7,26 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 Each released version's section is used verbatim as the GitHub Release notes
 (extracted by `.github/workflows/release.yml`), so keep entries user-facing.
 
+## [3.14.2] — 2026-12-03
+
+### Changed
+- **Push monitors are checked every tick**, not once per interval: a missed push is
+  reported seconds after the interval runs out instead of up to one interval later. Still
+  one "no push for …" beat per interval, no spam. The last push is now recorded on the
+  monitor itself (`last_push_at`, `last_push_msg`), so a job whose own message starts with
+  "no push" is no longer mistaken for the hub's stale beat.
+- **Keyword check on an error page** keeps the status message (reason, server/ray, body
+  text) and appends `; keyword 'x' not found` when it fits, instead of hiding the 502
+  behind the keyword miss.
+- **Disabled monitors read "paused"**: `/api/monitors`, the detail endpoint and MCP report
+  `status: "paused"` with `up`/`message` null, instead of the last result from before the
+  pause. An alert still firing on a paused monitor resolves.
+
+### Fixed
+- A push monitor that **never** receives a push no longer stays pending forever: after
+  max(2 × interval, 24 h) from creation it goes down with `never pushed since created
+  <time UTC>` — catches a wrong token or a CronJob that never ran.
+
 ## [3.14.1] — 2026-12-03
 
 ### Changed

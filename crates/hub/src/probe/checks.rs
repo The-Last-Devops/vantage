@@ -178,7 +178,8 @@ async fn probe_http(m: &Monitor, start: Instant) -> Beat {
             let body = resp.text().await.unwrap_or_default();
             let body_snip = truncate(&body, BODY_CAP);
 
-            let mut up = status_matches(accepted, code);
+            let status_ok = status_matches(accepted, code);
+            let mut up = status_ok;
             let mut message = if up {
                 None
             } else {
@@ -192,10 +193,17 @@ async fn probe_http(m: &Monitor, start: Instant) -> Beat {
                 let found = body.contains(kw);
                 if found == kw_invert {
                     up = false;
-                    message = Some(if kw_invert {
-                        format!("keyword '{kw}' present (should be absent) (status {code})")
+                    let kw_msg = if kw_invert {
+                        format!("keyword '{kw}' present (should be absent)")
                     } else {
-                        format!("keyword '{kw}' not found (status {code})")
+                        format!("keyword '{kw}' not found")
+                    };
+                    // A bad status is the root cause (an error page lacks the keyword
+                    // too): keep its body + responder and append the keyword part only
+                    // if it still fits.
+                    message = Some(match message {
+                        Some(st) => messages::append_if_fits(st, &format!("; {kw_msg}")),
+                        None => format!("{kw_msg} (status {code})"),
                     });
                 }
             }
@@ -509,6 +517,7 @@ mod live_tests {
                 target: target.into(),
                 interval: Duration::from_secs(60),
                 config: cfg,
+                push: None,
             };
             let b = probe(&m).await;
             println!("{target} → up={} {:?}", b.up, b.message);

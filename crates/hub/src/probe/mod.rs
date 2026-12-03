@@ -37,6 +37,14 @@ struct Monitor {
     target: String,
     interval: Duration,
     config: Value,
+    /// Push monitors only: when it was created and its last push (time, message).
+    push: Option<PushInfo>,
+}
+
+#[derive(Clone)]
+struct PushInfo {
+    created_at: chrono::DateTime<chrono::Utc>,
+    last: Option<(chrono::DateTime<chrono::Utc>, Option<String>)>,
 }
 
 struct Beat {

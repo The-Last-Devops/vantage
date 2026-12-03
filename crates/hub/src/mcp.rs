@@ -767,11 +767,11 @@ async fn t_list_services(state: &AppState, user: &CurrentUser) -> Result<Value, 
     Ok(json!(mons
         .iter()
         .map(|(id, name, kind, target, ws, enabled)| {
-            let st = latest.get(id);
+            let st = latest.get(id).filter(|_| *enabled);
             json!({
                 "id": id, "name": name, "kind": kind, "target": target, "workspace": ws,
                 "enabled": enabled,
-                "status": st.map(|(up, _)| if *up { "up" } else { "down" }).unwrap_or("pending"),
+                "status": crate::web::status_of(*enabled, st.map(|(up, _)| *up)),
                 "message": st.and_then(|(_, m)| m.clone()),
             })
         })

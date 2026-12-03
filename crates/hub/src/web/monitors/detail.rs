@@ -21,6 +21,9 @@ pub struct MonitorDetail {
     pub interval_secs: i32,
     pub enabled: bool,
     pub config: serde_json::Value,
+    /// "up" | "down" | "pending" (no beat yet) | "paused" (disabled). A paused monitor
+    /// reports `up`/`message` as null: its last result is history, not current state.
+    pub status: &'static str,
     pub up: Option<bool>,
     pub latency_ms: Option<i32>,
     pub message: Option<String>,
@@ -98,9 +101,12 @@ pub async fn monitor_detail(
         Some((t, u, lat, msg)) => (Some(*t), Some(*u), *lat, msg.clone()),
         None => (None, None, None, None),
     };
+    let (up, message) = if enabled { (up, message) } else { (None, None) };
 
     // Start of the current run = the first beat after the last opposite-status beat.
-    let since: Option<chrono::DateTime<chrono::Utc>> = if let Some((_, cur_up, _, _)) = latest {
+    let since: Option<chrono::DateTime<chrono::Utc>> = if let (true, Some((_, cur_up, _, _))) =
+        (enabled, latest)
+    {
         let last_flip: Option<(Option<chrono::DateTime<chrono::Utc>>,)> =
             sqlx::query_as("SELECT max(time) FROM heartbeats WHERE monitor_id = $1 AND up <> $2")
                 .bind(id)
@@ -132,6 +138,7 @@ pub async fn monitor_detail(
         interval_secs,
         enabled,
         config,
+        status: super::status_of(enabled, up),
         up,
         latency_ms,
         message,

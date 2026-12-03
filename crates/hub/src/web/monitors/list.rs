@@ -16,6 +16,9 @@ pub struct MonitorRow {
     pub interval_secs: i32,
     pub enabled: bool,
     pub config: serde_json::Value,
+    /// "up" | "down" | "pending" (no beat yet) | "paused" (disabled). A paused monitor
+    /// reports `up`/`message` as null: its last result is history, not current state.
+    pub status: &'static str,
     pub up: Option<bool>,
     pub latency_ms: Option<i32>,
     pub last_check: Option<chrono::DateTime<chrono::Utc>>,
@@ -157,6 +160,7 @@ pub async fn list_monitors(
             Some((t, up, lat, msg)) => (Some(t), Some(up), lat, msg),
             None => (None, None, None, None),
         };
+        let (up, message) = if enabled { (up, message) } else { (None, None) };
         // The list/cards never need credentials — editors get full values from
         // the detail endpoint — so redact every secret in config (push token,
         // header creds, auth/redis passwords) and the target for everyone.
@@ -172,6 +176,7 @@ pub async fn list_monitors(
             interval_secs,
             enabled,
             config,
+            status: super::status_of(enabled, up),
             up,
             latency_ms,
             last_check,
