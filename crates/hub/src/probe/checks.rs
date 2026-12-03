@@ -6,8 +6,8 @@ use serde_json::{json, Value};
 use tokio::time::timeout;
 
 use super::{
-    cfg_bool, cfg_str, cfg_u64, down, err_beat, ok_beat, status_matches, truncate, Beat, Monitor,
-    BODY_CAP, DEFAULT_ACCEPT, DEFAULT_UA,
+    cfg_bool, cfg_str, cfg_u64, down, err_beat, messages, ok_beat, status_matches, truncate, Beat,
+    Monitor, BODY_CAP, DEFAULT_ACCEPT, DEFAULT_UA,
 };
 
 pub(super) async fn probe(m: &Monitor) -> Beat {
@@ -21,7 +21,7 @@ pub(super) async fn probe(m: &Monitor) -> Beat {
         let t = m.target.clone();
         match tokio::task::spawn_blocking(move || crate::net_guard::check_target(&t)).await {
             Ok(Ok(())) => {}
-            Ok(Err(e)) => return down(&e.to_string()),
+            Ok(Err(e)) => return down(&messages::describe_guard_error(&e.to_string())),
             Err(_) => return down("egress check failed"),
         }
     }
@@ -182,16 +182,20 @@ async fn probe_http(m: &Monitor, start: Instant) -> Beat {
             let mut message = if up {
                 None
             } else {
-                Some(format!("unexpected status {code}"))
+                Some(messages::unexpected_status(
+                    code,
+                    messages::responder(&resp_headers).as_deref(),
+                    &body,
+                ))
             };
             if let Some(kw) = &keyword {
                 let found = body.contains(kw);
                 if found == kw_invert {
                     up = false;
                     message = Some(if kw_invert {
-                        format!("keyword '{kw}' present (should be absent)")
+                        format!("keyword '{kw}' present (should be absent) (status {code})")
                     } else {
-                        format!("keyword '{kw}' not found")
+                        format!("keyword '{kw}' not found (status {code})")
                     });
                 }
             }
@@ -207,13 +211,16 @@ async fn probe_http(m: &Monitor, start: Instant) -> Beat {
                 })),
             }
         }
-        Err(e) => Beat {
-            up: false,
-            latency_ms: Some(start.elapsed().as_millis() as i32),
-            status_code: None,
-            message: Some(truncate(&e.to_string(), 200)),
-            debug: Some(json!({ "request": req_dbg, "error": e.to_string() })),
-        },
+        Err(e) => {
+            let raw = e.to_string();
+            Beat {
+                up: false,
+                latency_ms: Some(start.elapsed().as_millis() as i32),
+                status_code: None,
+                message: Some(messages::describe_reqwest_error(e, to, &m.target)),
+                debug: Some(json!({ "request": req_dbg, "error": raw })),
+            }
+        }
     }
 }
 
@@ -467,5 +474,44 @@ async fn probe_tls(m: &Monitor, start: Instant) -> Beat {
         status_code: Some(days as i32),
         message: Some(msg),
         debug: Some(json!({ "target": m.target, "days_left": days, "warn_days": warn })),
+    }
+}
+
+#[cfg(test)]
+mod live_tests {
+    use super::*;
+
+    /// Prints the alert text for real failures. `cargo test live_messages -- --ignored --nocapture`
+    #[tokio::test]
+    #[ignore = "network"]
+    async fn live_messages() {
+        for (kind, target, cfg) in [
+            ("http", "http://1.1.1.1:81/", json!({"timeout_secs": 3})),
+            ("http", "https://httpstat.us/502", json!({})),
+            ("http", "https://mock.httpstatus.io/502", json!({})),
+            (
+                "http",
+                "https://no-such-host-vantage-test.invalid/",
+                json!({}),
+            ),
+            ("http", "https://httpbin.org/status/502", json!({})),
+            ("http", "https://expired.badssl.com/", json!({})),
+            ("http", "http://10.255.255.1/", json!({"timeout_secs": 3})),
+            (
+                "keyword",
+                "https://example.com/",
+                json!({"keyword": "zzz-not-there"}),
+            ),
+        ] {
+            let m = Monitor {
+                id: uuid::Uuid::nil(),
+                kind: kind.into(),
+                target: target.into(),
+                interval: Duration::from_secs(60),
+                config: cfg,
+            };
+            let b = probe(&m).await;
+            println!("{target} → up={} {:?}", b.up, b.message);
+        }
     }
 }

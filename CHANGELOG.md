@@ -7,6 +7,25 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 Each released version's section is used verbatim as the GitHub Release notes
 (extracted by `.github/workflows/release.yml`), so keep entries user-facing.
 
+## [3.14.1] — 2026-12-03
+
+### Changed
+- **Alert messages say why a check failed.** HTTP/keyword failures are labelled and
+  reworded for the person reading the alert, without the URL or library jargon:
+  `[timeout 10s] no response from host:443 within 10s`, `[DNS host] domain not found`,
+  `[connect host:443] connection refused — nothing is listening on that port`,
+  `[TLS host:443] certificate expired on 2015-04-12 (4252d ago)`. A bad status now
+  carries the reason phrase, who answered (`Server` header, Cloudflare ray) and the
+  first ~150 chars of the body's text: `unexpected status 502 Bad Gateway (from
+  cloudflare, ray …): …`. Keyword misses add the status code received.
+- **Stale push monitors** say how long since the last push and what it said:
+  `no push for 17m (last 15:52 UTC: syncing=21 boot=0)`.
+
+### Fixed
+- A push monitor that has **never** received a push stays *pending* instead of going
+  DOWN — newly created push monitors no longer fire false alerts before their job is
+  wired up.
+
 ## [3.14.0] — 2026-11-17
 
 ### Added

@@ -9,7 +9,7 @@ use sqlx::types::Json;
 use uuid::Uuid;
 
 use super::checks::probe;
-use super::{cfg_bool, cfg_u64, Beat, Monitor, TICK};
+use super::{cfg_bool, cfg_u64, messages, Beat, Monitor, TICK};
 use crate::AppState;
 
 pub fn spawn(state: AppState) {
@@ -40,33 +40,7 @@ pub fn spawn(state: AppState) {
                                 // Push monitors aren't probed; we just check staleness — the
                                 // "up" beats arrive via /pub/push/<token>.
                                 if m.kind == "push" {
-                                    let last: Option<(chrono::DateTime<chrono::Utc>,)> = sqlx::query_as(
-                                        "SELECT time FROM heartbeats WHERE monitor_id = $1 ORDER BY time DESC LIMIT 1",
-                                    )
-                                    .bind(m.id)
-                                    .fetch_optional(&data)
-                                    .await
-                                    .ok()
-                                    .flatten();
-                                    let stale = match last {
-                                        Some((t,)) => {
-                                            (chrono::Utc::now() - t).num_seconds().max(0) as u64
-                                                > m.interval.as_secs()
-                                        }
-                                        None => true,
-                                    };
-                                    if stale {
-                                        let beat = Beat {
-                                            up: false,
-                                            latency_ms: None,
-                                            status_code: None,
-                                            message: Some(
-                                                "no push received within interval".into(),
-                                            ),
-                                            debug: None,
-                                        };
-                                        let _ = write_beat(&data, m.id, &beat).await;
-                                    }
+                                    check_push_stale(&data, &m).await;
                                     return;
                                 }
                                 let mut beat = probe(&m).await;
@@ -219,4 +193,37 @@ async fn write_debug(
     .execute(config)
     .await?;
     Ok(())
+}
+
+/// Push monitors aren't probed: write a "down" beat when the last real push is
+/// older than the interval, saying how long ago it was and what it last said.
+/// A monitor that has never been pushed to stays pending (no beat) — a freshly
+/// created monitor whose job isn't wired up yet is not an outage.
+async fn check_push_stale(data: &sqlx::PgPool, m: &Monitor) {
+    // The engine's own stale beats aren't pushes; skip them when finding the last one.
+    let last: Option<(chrono::DateTime<chrono::Utc>, Option<String>)> = sqlx::query_as(
+        "SELECT time, message FROM heartbeats WHERE monitor_id = $1 \
+         AND (message IS NULL OR message NOT LIKE $2) ORDER BY time DESC LIMIT 1",
+    )
+    .bind(m.id)
+    .bind(format!("{}%", messages::PUSH_STALE_PREFIX))
+    .fetch_optional(data)
+    .await
+    .ok()
+    .flatten();
+    let Some((t, msg)) = last else {
+        return; // never pushed → pending
+    };
+    let now = chrono::Utc::now();
+    if (now - t).num_seconds().max(0) as u64 <= m.interval.as_secs() {
+        return;
+    }
+    let beat = Beat {
+        up: false,
+        latency_ms: None,
+        status_code: None,
+        message: Some(messages::push_stale(t, msg.as_deref(), now)),
+        debug: None,
+    };
+    let _ = write_beat(data, m.id, &beat).await;
 }

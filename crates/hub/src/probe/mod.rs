@@ -25,6 +25,7 @@ use uuid::Uuid;
 mod checks;
 mod domain_expiry;
 mod engine;
+mod messages;
 
 pub use domain_expiry::normalize_domain;
 pub use engine::{check_once, spawn};
