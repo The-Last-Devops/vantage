@@ -7,6 +7,15 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 Each released version's section is used verbatim as the GitHub Release notes
 (extracted by `.github/workflows/release.yml`), so keep entries user-facing.
 
+## [Unreleased]
+
+### Fixed
+- **Helm: hub upgrades no longer crash-loop on "pool timed out" to the data DB.** The
+  bundled TimescaleDB allows 25 connections, the hub's data pool defaulted to 25, and a
+  rolling update runs the old and new pod side by side — so the new pod never got a
+  connection. The chart now sets `DATA_DB_MAX_CONNS` from `hub.dataDbMaxConns` (default
+  10, two pods fit).
+
 ## [3.14.2] — 2026-12-03
 
 ### Changed

@@ -177,6 +177,7 @@ eviction is the reason, and the fix is to lower a greedy tier's window (or raise
 | `hub.autoAppSecret` | `true` | Auto-generate + persist the app secret in the release Secret. **Back it up** — losing it makes stored SSH keys unrecoverable. |
 | `hub.configDatabaseUrl` | `""` | External config DB URL (only when `timescaledb.enabled=false`). |
 | `hub.dataDatabaseUrl` | `""` | External data DB URL (TimescaleDB required). |
+| `hub.dataDbMaxConns` | `10` | Data-DB pool per hub pod (`DATA_DB_MAX_CONNS`). A rolling update runs two hub pods at once, so 2× this must fit the data DB's `max_connections` (25 on the bundled TimescaleDB). Raise both together. |
 | `hub.resources` | `100m/128Mi req, 512Mi limit` | Hub pod resources. |
 | `hub.securityContext` | non-root uid 10001, drop ALL, add `NET_RAW` | `NET_RAW` is needed for ICMP ping monitors. |
 | `hub.nodeSelector` | `kubernetes.io/arch: amd64` | Hub image is amd64-only — keep it off arm64 nodes. |

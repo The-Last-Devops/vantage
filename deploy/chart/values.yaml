@@ -70,6 +70,12 @@ hub:
   cfAccess:
     teamDomain: ""   # e.g. myteam.cloudflareaccess.com
     aud: ""          # Access application AUD tag(s), comma-separated
+  # Data-DB connection pool per hub pod (DATA_DB_MAX_CONNS). The bundled TimescaleDB gets
+  # max_connections=25 from timescaledb-tune, and a rolling update runs the old and new hub
+  # side by side: with the app default of 25 the old pod can hold every slot and the new
+  # pod crash-loops on "pool timed out" (3.14.2 rollout, 03/12/2026). 2 x 10 fits.
+  # Raise it only together with the data DB's max_connections.
+  dataDbMaxConns: 10
   # Used only when timescaledb.enabled=false:
   configDatabaseUrl: ""
   dataDatabaseUrl: ""

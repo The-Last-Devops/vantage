@@ -44,6 +44,10 @@ spec:
             - { name: BIND_ADDR, value: "0.0.0.0:8080" }
             - { name: CONFIG_DATABASE_URL, value: {{ include "vantage.configUrl" . | quote }} }
             - { name: DATA_DATABASE_URL, value: {{ include "vantage.dataUrl" . | quote }} }
+            {{- /* `default 10`: `--reuse-values` keeps OLD values, which lack this key */}}
+            # Data-DB pool per hub pod. A rolling update runs TWO pods at once, so 2x this must
+            # fit the data DB's max_connections (timescaledb-tune picks 25 for the bundled DB).
+            - { name: DATA_DB_MAX_CONNS, value: {{ .Values.hub.dataDbMaxConns | default 10 | quote }} }
             {{- if .Values.admin.password }}
             # Optional: pre-seed the admin. Omit to create it on first login instead.
             - { name: ADMIN_EMAIL, value: {{ .Values.admin.email | quote }} }
